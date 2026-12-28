@@ -28,9 +28,15 @@ const inForce = () => g.agreed.filter(t => R.holds(g, t));
 
 function show(cls, ...kids) {
   cleanup.forEach(f => f()); cleanup = [];
-  stage.className = cls; stage.replaceChildren(...kids.flat(9).filter(Boolean)); drawBar(); drawSky(); scrollTo(0, 0);
+  stage.className = cls; kids.unshift(steps(cls)); stage.replaceChildren(...kids.flat(9).filter(Boolean)); drawBar(); drawSky(); scrollTo(0, 0);
   // Focus lands on the heading, never a button, so a key held during play cannot press anything here.
   const head = stage.querySelector('h1, h2'); if (head) { head.tabIndex = -1; head.focus({ preventScroll: true }); }
+}
+// Where you are in the sundown, on every screen of it.
+const STEPS = { pick: 0, table: 1, standoff: 2, decide: 2, play: 3 }; let brief = false;
+function steps(cls) {
+  const at = brief ? 3 : STEPS[cls]; if (at === undefined || !g || g.evening > R.EVENINGS) return null;
+  return h('ol', { class: 'steps', 'aria-label': 'This sundown' }, ['Pick a memory', 'Win them round', 'Standoff', 'Get across'].map((t, i) => h('li', { class: i === at ? 'now' : i < at ? 'done' : '', ...(i === at ? { 'aria-current': 'step' } : {}) }, t)));
 }
 const slab = (title, ...rest) => h('div', { class: 'slab' }, h('h2', {}, title), rest);
 function drawSky() {
@@ -51,9 +57,30 @@ const family = () => h('div', { class: 'family' }, IDS.map(id => portrait(id, g 
 function title() {
   g = null; place = 1;
   show('title', h('h1', { 'aria-label': 'Six Came Home', html: lettering(['Six came', 'home'], ['#ffffff', '#ffe14a', '#ffffff', '#ffffff', '#19e0f0', '#ffffff', '#ffe14a', '#ffffff', '#ffffff']) }),
-    h('div', { class: 'slab' }, h('p', { class: 'lede' }, 'Six siblings ride back to the house they grew up in. The railway wants the land, and they have five sundowns to decide.'), h('p', {}, 'They can’t agree on what it was like to live there. Somebody has to keep the peace.'),
-      button('Go in', () => { audio.wake(); g = R.newGame(params.has('seed') ? Number(params.get('seed')) : Date.now()); if (params.has('debug')) window.game = { get g() { return g; }, R }; evening(); }, 'main')),
+    h('div', { class: 'slab' }, h('p', { class: 'lede' }, 'Six siblings are back at the house they grew up in, and they can’t agree on anything. You’re the one who keeps the peace.'), h('p', {}, 'Settle their arguments. Survive their memories. Don’t let them all ride out.'), h('div', { class: 'row' },
+      ['Start', 'Skip the introduction'].map((label, i) => button(label, () => { audio.wake(); g = R.newGame(params.has('seed') ? Number(params.get('seed')) : Date.now()); if (params.has('debug')) window.game = { get g() { return g; }, R }; i ? evening() : intro(); }, i ? '' : 'main')))),
     h('div', { class: 'family' }, IDS.map(id => h('figure', {}, portrait(id), h('figcaption', {}, h('b', {}, name(id)), h('span', {}, SIBLINGS[id].recalls))))));
+}
+
+// --- What the game is, before it starts ------------------------------------
+function demo() { // A place playing itself, so the first look at one isn't a surprise.
+  const cv = h('canvas', { width: W, height: H, role: 'img', 'aria-label': 'A small light jumps between ledges over burning ground, while words fly out of a doorway' }), c = cv.getContext('2d'); let room, fx, last = 0, acc = 0, raf;
+  const reset = () => { room = new Room(g, { seed: 12 }); fx = Object.assign(new Juice(), { spoken: null, calm: calm.matches, newTopic: null }); }; reset();
+  const step = () => { const p = room.ground, jump = !!p && p.x + p.w - room.cam - room.x < 46; room.nerve = 3; room.step({ jump, right: !p && room.x < 420, left: !!p && room.x > 240 }); room.events.splice(0).forEach(e => fx.hear(e, room)); };
+  if (calm.matches) { while (room.t < 4.2) step(); fx = Object.assign(new Juice(), { calm: true }); paint(c, room, fx); return cv; }
+  const loop = now => { raf = requestAnimationFrame(loop); const dt = Math.min(0.1, (now - (last || now)) / 1000); last = now; acc += dt; while (acc >= DT) { acc -= DT; step(); } fx.tick(dt, room); if (room.t > 14) reset(); c.setTransform(1, 0, 0, 1, 0, 0); paint(c, room, fx); };
+  raf = requestAnimationFrame(loop); return Object.assign(cv, { stop: () => cancelAnimationFrame(raf) });
+}
+const INTRO = [
+  () => [family(), 'You keep the peace in this house', 'Six siblings have come home for a funeral. The railway wants to buy the place, and they have five sundowns to decide whether to let it go.', 'They’ve never agreed on anything. When it gets heated, you’re the one who steps in. You always have been.'],
+  () => [h('div', { class: 'preview' }, eyes('ivo'), h('p', {}, '“Nobody ever shouted in this house.”'), h('span', { class: 'chip' }, 'That’s not true')), 'First, you settle an argument', 'Each sundown, pick one memory for them to agree on and win enough of them round.', 'Then it’s a standoff. If somebody says something that isn’t true, call it before the time runs out. Get it right and they come round. Get it wrong and they pull away.'],
+  () => [demo(), 'Then, you live through the memory', 'You’re the small light. Get across until the sun goes down.', 'Everyone remembers it differently: Pip never touched the ground, Ivo hid from the shouting, Mina heard music. You get all of it at once. Whatever they agree on changes how the next place works.'],
+  () => [h('div', { class: 'family' }, IDS.map(id => portrait(id, id === 'mina' || id === 'pip'))), 'Don’t push them too far', 'Anyone who loses patience rides out, and takes their part of the game along. Lose Mina and there’s no music. Lose Pip and there’s no jumping.', 'Get as many of them as you can to the last sundown. Then they decide.'],
+];
+function intro(n = 0) {
+  const [pic, head, lede, more] = INTRO[n](), end = n === INTRO.length - 1; place = n + 1;
+  show('intro', h('div', { class: 'pic' }, pic), slab(head, h('p', { class: 'lede' }, lede), h('p', {}, more), h('div', { class: 'row' }, button(end ? 'Begin the first sundown' : 'Next', () => (end ? evening() : intro(n + 1)), 'main'), n ? button('Back', () => intro(n - 1)) : null, end ? null : button('Skip', evening), h('span', { class: 'dim' }, `${n + 1} of ${INTRO.length}`))));
+  if (pic.stop) cleanup.push(pic.stop); music();
 }
 
 // --- At the table ----------------------------------------------------------
@@ -63,7 +90,7 @@ function evening() {
   place = g.evening; const topics = R.draft(g), sealed = !has('teo'), room = ROOMS[g.evening];
   const intro = [h('p', { class: 'lede' }, room.line)];
   if (!topics.length) { show('note', slab(`${NTH[g.evening]} sundown. ${room.name}`, intro, h('p', {}, 'There’s nothing left that any two of them could agree on. They sit there anyway.'), button('Go on', () => briefing(null), 'main'))); return music(); }
-  show('pick', slab(`${NTH[g.evening]} sundown. ${room.name}`, intro, h('p', {}, sealed ? 'Teo isn’t here to change the subject. They’ll talk about whatever comes up.' : 'Two of them could agree on one of these. Whatever the family settles on is how it was, from then on.')),
+  show('pick', slab(`${NTH[g.evening]} sundown. ${room.name}`, intro, h('p', {}, sealed ? 'Teo isn’t here to change the subject. They’ll talk about whatever comes up.' : 'Pick the memory you want the family to agree on. If you win the argument, it changes how the place plays.')),
     h('div', { class: 'topics' }, topics.map(t => { const by = TOPICS[t].by; return h('button', { type: 'button', class: 'topic', style: `--a:${SIBLINGS[by[0]].colour};--b:${SIBLINGS[by[1]].colour}`, onclick: () => persuade(t, sealed) }, h('span', { class: 'pair' }, by.map(id => portrait(id))), h('strong', {}, sealed ? 'Whatever comes up' : `“${TOPICS[t].title}”`), h('span', {}, sealed ? 'You’ll know what it means once it’s settled.' : TOPICS[t].effect), h('small', {}, `${name(by[0])} and ${name(by[1])} both remember this`)); })), agreements());
   music();
 }
@@ -87,7 +114,7 @@ function table(m, last, head, next) {
   const list = h('ul', { class: 'sibs' }), tally = h('div', { 'aria-live': 'polite' }), help = h('p', {});
   const redraw = focus => {
     list.replaceChildren(...IDS.map(id => card(m, id, redraw, last))); tally.replaceChildren(count(m, last)); drawBar();
-    help.replaceChildren(...(last ? [`You could still hand out photographs. The next one costs ${counted(R.price(m))}. You don’t have to.`] : [h('b', {}, 'A photo'), ` costs ${counted(R.price(m))} and then more each time. It buys patience. `, h('b', {}, 'A promise'), ' always works, and is always remembered. ', h('b', {}, 'Guilt'), ' always works, and costs two patience.']));
+    help.replaceChildren(...(last ? [`You could still hand out photographs. The next one costs ${counted(R.price(m))}. You don’t have to.`] : [h('b', {}, 'Get more of them to agree than disagree.'), ' You can go in short and make it up in the standoff. ', h('b', {}, 'A photo'), ` costs ${counted(R.price(m))} and then more each time. It buys patience. `, h('b', {}, 'A promise'), ' always works, and is always remembered. ', h('b', {}, 'Guilt'), ' always works, and costs two patience.']));
     if (focus) list.querySelector(`[data-act="${focus}"]:not(:disabled)`)?.focus();
   };
   show('table', slab(...head, help), list, h('div', { class: 'foot' }, tally, next, last ? null : h('p', {}, 'Settling something costs patience with everyone who wasn’t part of it. Anyone who runs out leaves.'))); redraw(); music();
@@ -99,17 +126,17 @@ function standoff({ intro, statements, m, last, done }) {
   let i = 0;
   const next = () => {
     if (i >= statements.length) return done();
-    const st = statements[i++], can = has('ruth'), LIMIT = 11; let left = LIMIT, answered = false, notes = 0, wait = 0.6;
+    const st = statements[i++], can = has('ruth'), LIMIT = g.evening === 1 ? 22 : 15; let left = LIMIT, answered = false, notes = 0, wait = 0.6;
     const sun = h('i'), clock = h('div', { class: 'clock' }, sun), result = h('p', { class: 'result', 'aria-live': 'polite' }), acts = h('div', { class: 'row' }), look = eyes(st.by);
     const settle = spoke => {
       if (answered) return; answered = true; const a = R.answer(g, m, st, spoke), who = a.who && name(a.who); look.classList.add(spoke && a.right ? 'struck' : 'calm');
       if (spoke) { audio.sfx[a.right ? 'speak' : 'dud'](); shout(a.right ? 'Bang!' : 'Click', !a.right); jolt(stage, a.right ? 18 : 9); } else audio.sfx[a.right ? 'good' : 'bad']();
       const said = spoke ? (a.right ? 'You’re right. It wasn’t like that.' : 'But it was like that.') : a.right ? (last ? 'It’s true. You did.' : 'Nobody argues. It’s true.') : 'It wasn’t like that, and nobody said so.';
-      result.replaceChildren(h('strong', {}, said), who ? ` ${who} ${last ? (a.by > 0 ? 'holds on a little tighter.' : 'lets go a little.') : a.by > 0 ? 'comes round a little.' : 'pulls away a little.'}` : '');
+      result.replaceChildren(h('strong', {}, said), st.why && !last ? ` ${st.why}` : '', who ? ` ${who} ${last ? (a.by > 0 ? 'holds on a little tighter.' : 'lets go a little.') : a.by > 0 ? 'comes round a little.' : 'pulls away a little.'}` : '');
       clock.style.visibility = 'hidden'; acts.replaceChildren(button(i < statements.length ? 'Go on' : last ? 'Let them decide' : 'See where they stand', next, 'main'));
     };
     acts.append(can ? button('That’s not true', () => settle(true), 'speak') : h('span', {}, 'Ruth would have said something.'), button('Let it stand', () => settle(false)));
-    show('standoff', look, h('div', { class: 'said' }, h('h2', { class: 'who' }, name(st.by)), h('blockquote', { 'aria-label': st.text }, st.text.split(' ').map((w, k) => [h('span', { class: 'word', 'aria-hidden': 'true', style: `animation-delay:${450 + k * 110}ms` }, w), ' '])), clock, acts, result, i === 1 ? h('p', { class: 'dim' }, intro) : null, last || !g.agreed.length ? null : h('details', {}, h('summary', {}, 'What’s been settled so far'), h('p', {}, g.agreed.map(t => TOPICS[t].title + (R.holds(g, t) ? '' : ' (nobody can say)')).join('. ')))));
+    show('standoff', look, h('div', { class: 'said' }, h('div', { class: 'line' }, h('h2', { class: 'who' }, name(st.by)), h('blockquote', { 'aria-label': st.text }, st.text.split(' ').map((w, k) => [h('span', { class: 'word', 'aria-hidden': 'true', style: `animation-delay:${450 + k * 110}ms` }, w), ' '])), i === 1 ? h('p', { class: 'dim' }, intro) : null, clock, acts, result), last ? null : h('div', { class: 'facts' }, h('h3', {}, 'What’s true right now'), h('ul', {}, h('li', {}, `Still here: ${listed(R.here(g).map(name))}.`), g.departed.length ? h('li', {}, `Gone, along with what they remembered: ${listed(g.departed.map(name))}.`) : null, inForce().map(t => h('li', {}, `${TOPICS[t].title}. ${TOPICS[t].effect}`)), h('li', {}, inForce().length ? 'They haven’t agreed on anything else.' : 'They haven’t agreed on anything yet, so nobody can claim they have.')))));
     audio.wind(0.8); later(() => audio.speak(st.by, st.text), 450);
     const tick = setInterval(() => { if (document.hidden || answered) return; left -= 0.05; wait -= 0.05; sun.style.transform = `scaleX(${Math.max(0, left / LIMIT)})`; look.style.setProperty('--near', 1 + (1 - left / LIMIT) * 0.14); if (wait <= 0) { audio.chime(notes++); wait = 0.22 + (1 - left / LIMIT) ** 2 * 0.75; } if (left <= 0) settle(false); }, 50);
     const key = e => { if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'x' && can) settle(true); };
@@ -117,7 +144,7 @@ function standoff({ intro, statements, m, last, done }) {
   };
   next();
 }
-const quarrel = m => standoff({ intro: has('ruth') ? 'They’re arguing about how things stand before this is settled. If something isn’t true, say so (X). Nobody here carries a gun. In this family, words were always enough.' : 'With Ruth gone, whatever isn’t true will go unanswered, and it will cost you.', statements: R.quarrel(g, m), m, done: () => decide(m) });
+const quarrel = m => standoff({ intro: has('ruth') ? 'Check what they say against the list. If it isn’t true, say so (X). If it is, let it stand.' : 'With Ruth gone, whatever isn’t true will go unanswered, and it will cost you.', statements: R.quarrel(g, m), m, done: () => decide(m) });
 function decide(m) {
   const r = R.divide(g, m), ids = Object.keys(r.votes), rows = h('ol', { class: 'votes' }), after = h('div', { class: 'slab after', hidden: true }); show('decide', h('h2', { class: 'sr' }, 'Where they stand'), rows, after);
   let i = 0; const step = () => {
@@ -133,8 +160,8 @@ function leaving(ids, done) {
 // --- Out there -------------------------------------------------------------
 function briefing(newTopic) {
   if (!R.here(g).length) return finale(); let stake = 0; const bet = R.holds(g, 'futures') && g.photos > 0;
-  const how = [has('pip') ? 'Arrow keys or A and D to move. Space to jump, held longer to go higher. Don’t touch the ground.' : 'Arrow keys or WASD to drift. Nobody here remembers jumping, or the ground.', has('ruth') ? (R.holds(g, 'contempt') ? 'X to speak up, on the beat only.' : R.holds(g, 'reply') ? 'X to speak up. Words close to you go back where they came from.' : 'X to speak up. Words close to you fall away.') : null, has('ivo') ? 'Words come through the door. Let them pass close without hitting you, and you’ll come away with photographs.' : 'It’s quiet. Pick up the photographs.', 'You can take three hits before it’s too much.'];
-  show('note', slab(g.rough ? `${ROOMS[g.evening].name}, on a hard night` : `${ROOMS[g.evening].name}, as they remember it`, h('ul', {}, how.filter(Boolean).map(k => h('li', {}, k))), bet ? h('fieldset', {}, h('legend', {}, 'Bet photographs on getting through untouched'), [['None', 0], ['Half', Math.ceil(g.photos / 2)], ['All of them', g.photos]].map(([t, n], i) => h('label', {}, h('input', { type: 'radio', name: 'stake', checked: !i, onchange: () => (stake = n) }), ` ${t}${n ? ` (${counted(n)})` : ''}`))) : null, button('Go out there', () => { g.photos -= stake; enter(newTopic, stake); }, 'main')), agreements()); music();
+  const how = ['Stay in one piece until the sun goes down.', has('pip') ? 'Arrow keys or A and D to move. Space to jump, held longer to go higher. Don’t touch the ground.' : 'Arrow keys or WASD to drift. Nobody here remembers jumping, or the ground.', has('ruth') ? (R.holds(g, 'contempt') ? 'X to speak up, on the beat only.' : R.holds(g, 'reply') ? 'X to speak up. Words close to you go back where they came from.' : 'X to speak up. Words close to you fall away.') : null, has('ivo') ? 'Words come through the door. Let them pass close without hitting you, and you’ll come away with photographs.' : 'It’s quiet. Pick up the photographs.', 'You can take three hits before it’s too much.'];
+  brief = true; show('note', slab(g.rough ? `${ROOMS[g.evening].name}, on a hard night` : `${ROOMS[g.evening].name}, as they remember it`, h('ul', {}, how.filter(Boolean).map(k => h('li', {}, k))), bet ? h('fieldset', {}, h('legend', {}, 'Bet photographs on getting through untouched'), [['None', 0], ['Half', Math.ceil(g.photos / 2)], ['All of them', g.photos]].map(([t, n], i) => h('label', {}, h('input', { type: 'radio', name: 'stake', checked: !i, onchange: () => (stake = n) }), ` ${t}${n ? ` (${counted(n)})` : ''}`))) : null, button('Go out there', () => { g.photos -= stake; enter(newTopic, stake); }, 'main')), agreements()); brief = false; music();
 }
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', Space: 'jump', KeyX: 'speak' };
 // Runs one place until it ends. Shared by ordinary play and the walk without you.

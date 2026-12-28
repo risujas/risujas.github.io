@@ -78,6 +78,7 @@ export function play(seed, { skill = .8, crash = .2, income = 8, greedy = false 
   return { end: R.ending(g, m), agreed, left: R.here(g).length };
 }
 const survey = o => { const c = { kept: 0, letgo: 0, alone: 0, agreed: 0, left: 0 }; for (let i = 0; i < 400; i++) { const r = play(i * 97, o); c[r.end]++; c.agreed += r.agreed / 400; c.left += r.left / 400; } return c; };
+test('every argument statement says why', () => { for (let i = 0; i < 60; i++) { const g = R.newGame(i), m = R.motion(g, R.draft(g)[0]); for (const st of R.quarrel(g, m)) ok(typeof st.why === 'string' && st.why.length > 5 && !st.why.includes('undefined')); } });
 test('400 seeded runs always end', () => { const c = survey(); eq(c.kept + c.letgo + c.alone, 400); });
 window.survey = survey; window.results = { n, bad };
 document.querySelector('#sum').textContent = bad ? `${bad} of ${n} failed` : `All ${n} passed`;

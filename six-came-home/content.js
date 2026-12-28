@@ -36,26 +36,32 @@ const NTH = ['', 'first', 'second', 'third', 'fourth', 'fifth'];
 const cap = t => t[0].toUpperCase() + t.slice(1);
 // Truth is whatever the family currently remembers. Lose Ivo, and "Nobody ever shouted" becomes true.
 export const STATEMENTS = [
-  { text: () => 'Nobody ever climbed anything in this house.', truth: s => !s.has('pip') },
-  { text: () => 'If you jumped in this house, you came back down.', when: s => !s.holds('metrical'), truth: s => s.has('pip') },
-  { text: () => 'The whole place used to turn upside down.', truth: s => s.holds('metrical') },
-  { text: () => 'You could stand on the things they said.', truth: s => s.holds('footing') },
-  { text: () => 'Nobody ever shouted in this house.', truth: s => !s.has('ivo') },
-  { text: () => 'It paid double to stay out of the way.', truth: s => s.holds('tariff') },
-  { text: () => 'The shouting kept time with the music.', truth: s => s.holds('punctual') },
-  { text: () => 'There was always music in this house.', truth: s => s.has('mina') },
-  { text: () => 'The photographs weighed us down.', truth: s => s.holds('load') },
-  { text: () => 'Some of the ledges were lucky.', truth: s => s.holds('shuffled') },
-  { text: () => 'If you answered back, the words went back.', truth: s => s.holds('reply') },
-  { text: () => 'Speaking up at the wrong moment got you hurt.', truth: s => s.holds('contempt') },
-  { text: () => 'You always got a second try.', truth: s => s.holds('jeopardy') },
-  { text: () => 'You could bet on getting through untouched.', truth: s => s.holds('futures') },
-  { text: () => 'You could take three hits before it was too much.', truth: () => true },
-  { text: () => 'You could take four hits before it was too much.', truth: () => false },
-  { text: () => 'Nobody has been promised anything since we rode in.', truth: s => !s.promised },
-  { text: () => 'Somebody at this table has been made a promise.', truth: s => s.promised > 0 },
-  { text: (s, v) => `There ${v === 1 ? 'is one' : `are ${NUM[v]}`} of us left at this table.`, vary: s => s.here, max: 6, truth: (s, v) => v === s.here },
-  { text: (s, v) => `So far we’ve agreed on ${v ? `${NUM[v]} thing${v === 1 ? '' : 's'}` : 'nothing'}.`, vary: s => s.settled, max: 5, truth: (s, v) => v === s.settled },
-  { text: (s, v) => `This is our ${NTH[Math.max(1, v)]} sundown here.`, vary: s => s.evening, max: 5, truth: (s, v) => Math.max(1, v) === s.evening },
+  { text: () => 'Nobody ever climbed anything in this house.', truth: s => !s.has('pip'), about: 'pip' },
+  { text: () => 'If you jumped in this house, you came back down.', when: s => !s.holds('metrical'), truth: s => s.has('pip'), about: 'pip' },
+  { text: () => 'The whole place used to turn upside down.', truth: s => s.holds('metrical'), about: 'metrical' },
+  { text: () => 'You could stand on the things they said.', truth: s => s.holds('footing'), about: 'footing' },
+  { text: () => 'Nobody ever shouted in this house.', truth: s => !s.has('ivo'), about: 'ivo' },
+  { text: () => 'It paid double to stay out of the way.', truth: s => s.holds('tariff'), about: 'tariff' },
+  { text: () => 'The shouting kept time with the music.', truth: s => s.holds('punctual'), about: 'punctual' },
+  { text: () => 'There was always music in this house.', truth: s => s.has('mina'), about: 'mina' },
+  { text: () => 'The photographs weighed us down.', truth: s => s.holds('load'), about: 'load' },
+  { text: () => 'Some of the ledges were lucky.', truth: s => s.holds('shuffled'), about: 'shuffled' },
+  { text: () => 'If you answered back, the words went back.', truth: s => s.holds('reply'), about: 'reply' },
+  { text: () => 'Speaking up at the wrong moment got you hurt.', truth: s => s.holds('contempt'), about: 'contempt' },
+  { text: () => 'You always got a second try.', truth: s => s.holds('jeopardy'), about: 'jeopardy' },
+  { text: () => 'You could bet on getting through untouched.', truth: s => s.holds('futures'), about: 'futures' },
+  { text: () => 'You could take three hits before it was too much.', truth: () => true, why: () => 'It’s always three.' },
+  { text: () => 'You could take four hits before it was too much.', truth: () => false, why: () => 'It’s always three.' },
+  { text: () => 'Nobody has been promised anything since we rode in.', truth: s => !s.promised, why: s => (s.promised ? 'You’ve made a promise.' : 'You haven’t promised anybody anything.') },
+  { text: () => 'Somebody at this table has been made a promise.', truth: s => s.promised > 0, why: s => (s.promised ? 'You’ve made a promise.' : 'You haven’t promised anybody anything.') },
+  { text: (s, v) => `There ${v === 1 ? 'is one' : `are ${NUM[v]}`} of us left at this table.`, vary: s => s.here, max: 6, truth: (s, v) => v === s.here, why: s => `Count them: ${NUM[s.here]}.` },
+  { text: (s, v) => `So far we’ve agreed on ${v ? `${NUM[v]} thing${v === 1 ? '' : 's'}` : 'nothing'}.`, vary: s => s.settled, max: 5, truth: (s, v) => v === s.settled, why: s => `They’ve agreed on ${s.settled ? NUM[s.settled] : 'nothing'} so far.` },
+  { text: (s, v) => `This is our ${NTH[Math.max(1, v)]} sundown here.`, vary: s => s.evening, max: 5, truth: (s, v) => Math.max(1, v) === s.evening, why: s => `It’s the ${NTH[s.evening]}.` },
 ];
+// The reason behind an answer, so a wrong call teaches you something.
+export function why(st, s) {
+  if (st.why) return st.why(s);
+  const S = SIBLINGS[st.about]; if (S) return s.has(st.about) ? `${S.name} is still here, and remembers it.` : `${S.name} has gone, and it went with them.`;
+  return s.holds(st.about) ? `They agreed on it: “${TOPICS[st.about].title}”.` : 'It isn’t one of the things they’ve agreed on.';
+}
 export { cap };

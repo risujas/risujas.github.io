@@ -1,4 +1,4 @@
-import { SIBLINGS, IDS, TOPICS, STATEMENTS } from './content.js';
+import { SIBLINGS, IDS, TOPICS, STATEMENTS, why } from './content.js';
 
 export const EVENINGS = 5, LEAVES_AT = -3, STATEMENT_COUNT = 5;
 
@@ -79,7 +79,7 @@ export function quarrel(g, m) {
     if (st.when && !st.when(s)) continue;
     let v;
     if (st.vary) { v = st.vary(s); if (random(g) < 0.5) v = v >= st.max ? v - 1 : v <= 0 ? v + 1 : v + (random(g) < 0.5 ? 1 : -1); }
-    pool.push({ text: st.text(s, v), truth: st.truth(s, v) });
+    pool.push({ text: st.text(s, v), truth: st.truth(s, v), why: why(st, s) });
   }
   const lies = 2 + Math.floor(random(g) * 2);
   const chosen = [...pool.filter(p => !p.truth).slice(0, lies), ...pool.filter(p => p.truth).slice(0, STATEMENT_COUNT - lies)];
